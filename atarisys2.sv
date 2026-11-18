@@ -183,9 +183,16 @@ wire [11:0] ary = (ar == 2'd0) ? (ar_rotated ? 12'd4 : 12'd3) : 12'd0;
 // are copy-pasted into both and are exactly the drift this avoids.
 // Four choices in each 2-bit field, so check_conf_str.py's 2**width rule is met outright and
 // neither needs a SHORT_LISTS exemption. Index 0 is the shipped behaviour in both.
+//
+// h6 = the two games that read the left stick's Y axis (Paperboy's speed ADC, 720's stick
+// angle); the wheel games read X alone, so on them the option would be visible and inert.
+// It exists for flight yokes, which report push-forward the other way round from a
+// thumbstick; MiSTer's own input mapping cannot flip an analog axis. It flips the STICK only -- the D-pad's up/down meaning is fixed by the game, not by
+// the controller, so a player with both plugged in does not get a reversed pad.
 `define PB_STEER_MENU \
 	"h5O[99:98],Steering sensitivity,Normal,High,Low,Lowest;", \
-	"h5O[101:100],Steering deadzone,Normal,Small,Large,Largest;",
+	"h5O[101:100],Steering deadzone,Normal,Small,Large,Largest;", \
+	"h6O[102],Invert stick Y,Off,On;",
 
 `define PB_CRT_ALIGN_MENU \
 	"-;", \
@@ -392,7 +399,7 @@ assign CE_PIXEL  = ce_pix;
 //    O[94:93] APB's Orientation. O[95] is now SPARE -- it was the old 1-bit Rotation option,
 //    replaced by the 2-bit field below it. O[97:96] is Paperboy's Coins/Credit, and
 //    O[99:98] + O[101:100] are the two steering-feel fields (PB_STEER_MENU);
-//    O[102] and up are free. Note O[51:46] is CRT H-Position -- a debug control was briefly
+//    O[102] is Invert stick Y; O[103] and up are free. Note O[51:46] is CRT H-Position -- a debug control was briefly
 //    mis-assigned to O[47:46] and collided with it.)
 // Ported from Arcade-Raiden_MiSTer by rmonic79 (GPL-3.0). Raiden's companion CRT H-Size control
 // is deliberately NOT here: it stretches pixels in whole CLK_VIDEO periods, and Paperboy runs a
@@ -606,8 +613,10 @@ wire        descriptor_ok, descriptor_bad;
 // OSD menu mask (declared up by hps_io): one bit per game, so each CONF_STR `h<n>` DIP group
 // is shown only for its own game. An unknown id shows nothing rather than the wrong labels.
 // Bit 5 is not a game but a CLASS: the three steering-wheel games, for the steering-feel options
-// (PB_STEER_MENU), which apply to them and to nothing else.
-assign menumask = { 10'd0,
+// (PB_STEER_MENU), which apply to them and to nothing else. Bit 6 is the other CLASS: the two
+// games that read the left stick's Y axis, for Invert stick Y.
+assign menumask = { 9'd0,
+                    (game_id == SYS2_GAME_PAPERBOY) || (game_id == SYS2_GAME_720),
                     (game_id == SYS2_GAME_SSPRINT) || (game_id == SYS2_GAME_CSPRINT) ||
                     (game_id == SYS2_GAME_APB),
                     (game_id == SYS2_GAME_APB),
@@ -1613,6 +1622,18 @@ localparam logic [8:0] STICK_REST_DZ = 9'd12;
 wire        stick_active = stick_live(joystick_l_analog_0, STICK_REST_DZ);
 wire [7:0]  steer_x, speed_y;
 
+// OSD Invert stick Y (O[102]). Negates the STICK's signed Y before either
+// consumer sees it -- Paperboy's speed axis below and 720's angle (u_axis_rot_y0) -- so the
+// two cannot disagree. The D-pad arm is untouched (see PB_STEER_MENU for why).
+// A SATURATING negate: -(-128) has no 8-bit result and a plain `-y` would wrap it back to
+// -128, so full forward on an inverted yoke would read full back. `~y` instead would bias every
+// value by one count and move centre off 0. stick_live() still reads the RAW word; it only asks
+// for a magnitude, which the negate does not change (127 vs 128 at the one corner).
+wire       stick_y_inv = status[102];
+wire [7:0] stick_y_raw = joystick_l_analog_0[15:8];
+wire [7:0] stick_y0    = !stick_y_inv          ? stick_y_raw :
+                         (stick_y_raw == 8'h80) ? 8'h7f       : (8'd0 - stick_y_raw);
+
 sys2_analog_axis u_axis_x (
 	.stick_active (stick_active),
 	.axis         (joystick_l_analog_0[7:0]),
@@ -1623,7 +1644,7 @@ sys2_analog_axis u_axis_x (
 
 sys2_analog_axis u_axis_y (
 	.stick_active (stick_active),
-	.axis         (joystick_l_analog_0[15:8]),
+	.axis         (stick_y0),  // OSD Invert stick Y applied
 	.dig_pos      (m_down),    // positive Y is DOWN on the pad -- confirmed on hardware
 	.dig_neg      (m_up),
 	.value        (speed_y)
@@ -1909,7 +1930,7 @@ sys2_analog_spin u_aspin2 (
 wire [7:0] rot_y0;
 sys2_analog_axis u_axis_rot_y0 (
 	.stick_active (stick_live(joystick_l_analog_0, steer_deadzone)),
-	.axis         (joystick_l_analog_0[15:8]),
+	.axis         (stick_y0),  // OSD Invert stick Y applied
 	.dig_pos      (m_down),
 	.dig_neg      (m_up),
 	.value        (rot_y0)

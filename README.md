@@ -146,6 +146,7 @@ testing hardware that is not plugged in, not a core fault.
 | Orientation (APB only) | APB is the family's one vertical cabinet: `Vert` rotates it for a normal monitor, the two `No Rotate` states suit a physically rotated one |
 | Steering sensitivity (wheel games) | Turn rate at full stick deflection — see the table above |
 | Steering deadzone (wheel games) | Slop near centre to ignore: Normal / Small / Large / Largest |
+| Invert stick Y (Paperboy, 720) | Flips the analog stick's up/down, for controllers such as flight yokes that report it the other way round. The D-pad is unaffected |
 | Game Options | The two physical DIP switches, presented per game with that game's own labels |
 | CRT Alignment | Analog-output H-Position and H/V sync shift, ±32 |
 | Service switch | Routes the Service input to the board's self-test line |
@@ -218,10 +219,10 @@ link twice per frame, which no single-snapshot comparison can represent. The cor
 was developed simulation-first, with AI assistance, under human review and
 hardware validation on real MiSTer hardware.
 
-Resource use of the shipped build (Cyclone V 5CSEBA6U23I7): 18,073 / 41,910 ALMs
-(43 %), 465 / 553 RAM blocks (84 %), 84 / 112 DSP blocks, 3 / 6 PLLs, 24,219
+Resource use of the shipped build (Cyclone V 5CSEBA6U23I7): 18,111 / 41,910 ALMs
+(43 %), 465 / 553 RAM blocks (84 %), 84 / 112 DSP blocks, 3 / 6 PLLs, 24,160
 registers. Timing closes with **TNS 0.000 on all 36 clock domains**: worst setup
-+0.445 ns and worst hold +0.245 ns, both on PLL output counters.
++0.421 ns and worst hold +0.206 ns, both on PLL output counters.
 
 ### Known issues
 
